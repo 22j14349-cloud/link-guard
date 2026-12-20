@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="referrer" content="no-referrer">
+  <title>حارس الروابط · Link Guard</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="36" height="36">
+      <h1 data-i18n="appName">حارس الروابط</h1>
+    </div>
+    <button id="lang" class="ghost" type="button">English</button>
+  </header>
+
+  <main>
+    <p class="tagline" data-i18n="tagline"></p>
+
+    <section class="card input-card" id="drop">
+      <label class="shot-big">
+        <input id="file" type="file" accept="image/*" hidden>
+        <span class="shot-icon" aria-hidden="true">📸</span>
+        <span>
+          <span class="shot-title" data-i18n="shotBig"></span>
+          <span class="shot-sub" data-i18n="shotSub"></span>
+        </span>
+      </label>
+      <div class="shot-preview" id="shot-preview" hidden><img alt=""><span id="shot-read" dir="ltr"></span></div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+
+      <div class="or"><span data-i18n="orText"></span></div>
+      <label for="input" data-i18n="inputLabel"></label>
+      <textarea id="input" rows="3" dir="auto" autocomplete="off" spellcheck="false"></textarea>
+      <div class="actions">
+        <button id="scan" class="primary" type="button" data-i18n="scan"></button>
+        <button id="paste" class="ghost" type="button" data-i18n="pasteClipboard"></button>
+      </div>
+      <p class="hint" data-i18n="dropHint"></p>
+      <div class="examples" id="examples"></div>
+    </section>
+
+    <p class="mode" id="mode"></p>
+    <section id="results" aria-live="polite"></section>
+
+    <button id="clicked-open" class="clicked-btn" type="button" data-i18n="clickedBtn"></button>
+    <section class="card emergency" id="emergency" hidden>
+      <h2 data-i18n="clickedTitle"></h2>
+      <p data-i18n="clickedQ"></p>
+      <div class="exposures" id="exposures"></div>
+      <button id="plan-btn" class="primary" type="button" data-i18n="showPlan"></button>
+      <ol class="plan" id="plan"></ol>
+    </section>
+
+    <p class="privacy" data-i18n="privacy"></p>
+  </main>
+
+  <template id="result-tpl">
+    <article class="card result">
+      <div class="verdict-row">
+        <span class="badge"></span>
+        <div class="meter" aria-hidden="true"><span></span></div>
+        <span class="score"></span>
+      </div>
+      <code class="defanged" dir="ltr"></code>
+      <p class="real-host" dir="ltr"></p>
+      <p class="advice"></p>
+      <h3 class="reasons-title"></h3>
+      <ul class="reasons"></ul>
+      <details class="more" hidden><summary></summary><ul class="reasons-more"></ul></details>
+      <div class="chain" hidden><h3></h3><ol dir="ltr"></ol></div>
+      <div class="rep" hidden><h3></h3><ul></ul></div>
+      <div class="sandbox" hidden>
+        <h3></h3>
+        <p class="sandbox-status"></p>
+        <div class="watch">
+          <img alt="" loading="lazy">
+          <div>
+            <p class="final-page" dir="auto"></p>
+            <ul class="evidence"></ul>
+            <a class="report" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="ghost copy" type="button"></button>
+        <button class="ghost clicked" type="button" hidden></button>
+      </div>
+    </article>
+  </template>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
