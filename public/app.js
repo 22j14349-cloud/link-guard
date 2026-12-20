@@ -10,7 +10,8 @@ const input = $('#input');
 const statusEl = $('#status');
 const results = $('#results');
 
-let lang = localStorage.getItem('lang') || (navigator.language?.startsWith('ar') ? 'ar' : 'en');
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } } };
+let lang = store.get('lang') || (navigator.language?.startsWith('ar') ? 'ar' : 'en');
 let server = null; // { providers } when the scan server is reachable
 let lastRun = null;
 
@@ -24,11 +25,12 @@ function applyLang() {
   document.title = `${t(lang, 'appName')} · ${lang === 'ar' ? STRINGS.en.appName : STRINGS.ar.appName}`;
   $('#mode').textContent = t(lang, server ? 'serverMode' : 'offlineMode');
   renderExposures();
+  renderExamples();
   if (lastRun) render(lastRun);
 }
 $('#lang').addEventListener('click', () => {
   lang = lang === 'ar' ? 'en' : 'ar';
-  localStorage.setItem('lang', lang);
+  store.set('lang', lang);
   applyLang();
 });
 
@@ -36,7 +38,7 @@ $('#lang').addEventListener('click', () => {
 async function detectServer() {
   try {
     const r = await fetch('api/health', { cache: 'no-store' });
-    if (r.ok) server = await r.json();
+    if (r.ok && /json/.test(r.headers.get('content-type') || '')) server = await r.json();
   } catch { server = null; }
   applyLang();
 }
@@ -243,7 +245,7 @@ async function decodeQr(blob) {
   try {
     jsqrPromise ??= new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+      s.src = VENDOR ? vendorUrl('jsQR.js') : 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
       s.onload = () => resolve(window.jsQR); s.onerror = reject;
       document.head.append(s);
     });
@@ -263,11 +265,16 @@ async function decodeQr(blob) {
 }
 
 // ---------- screenshot OCR (runs on the device; the image never leaves it) ----------
+// Self-hosted copies (see README, "Self-hosting the OCR files") are used when the page has <meta name="lg-vendor" content="vendor/">,
+// so the app also works where only its own files can be fetched. Otherwise the libraries come from jsDelivr.
+const VENDOR = document.querySelector('meta[name="lg-vendor"]')?.content || '';
+const vendorUrl = (p) => new URL(VENDOR + p, location.href).href;
+
 let tesseractPromise;
 function loadTesseract() {
   tesseractPromise ??= new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.src = VENDOR ? vendorUrl('tesseract/tesseract.min.js') : 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
     s.onload = () => resolve(window.Tesseract);
     s.onerror = reject;
     document.head.append(s);
@@ -319,7 +326,8 @@ async function scanImage(blob) {
     setStatus('ocrRunning');
     try {
       const Tesseract = await loadTesseract();
-      const worker = await Tesseract.createWorker(['eng', 'ara']); // Arabic too, so the message text can be analysed
+      const opts = VENDOR ? { workerPath: vendorUrl('tesseract/worker.min.js'), corePath: vendorUrl('tesseract/core/'), langPath: vendorUrl('tesseract/lang'), gzip: false } : {};
+      const worker = await Tesseract.createWorker(['eng', 'ara'], 1, opts); // Arabic too, so the message text can be analysed
       const { data } = await worker.recognize(await prepareForOcr(blob));
       await worker.terminate();
       text = data.text;
@@ -339,6 +347,26 @@ async function scanImage(blob) {
   setStatus(sandbox ? 'ocrReadSandbox' : 'ocrRead', { count: urls.length });
   await scanText(text, { urls, keepStatus: true });
   if (!sandbox) statusEl.textContent += ' ' + t(lang, 'noSandbox');
+}
+
+// ---------- examples to try ----------
+const EXAMPLES = [
+  { key: 'ex_absher', text: 'عزيزي العميل، تم إيقاف خدماتك في أبشر. حدّث بياناتك خلال 24 ساعة عبر الرابط: absher-sa-update.top/login' },
+  { key: 'ex_parcel', text: 'Aramex: شحنتك متوقفة بسبب رسوم التوصيل 12 ريال. ادفع الآن: https://bit.ly/3xYzAbc' },
+  { key: 'ex_homoglyph', text: 'Your PayPal account is limited. Verify now: https://xn--pypal-4ve.com/signin' },
+  { key: 'ex_safe', text: 'https://www.absher.sa' },
+];
+function renderExamples() {
+  const box = $('#examples');
+  if (!box) return;
+  const label = document.createElement('span');
+  label.textContent = t(lang, 'tryExample');
+  box.replaceChildren(label, ...EXAMPLES.map((ex) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = t(lang, ex.key);
+    b.addEventListener('click', () => { input.value = ex.text; scanText(ex.text); });
+    return b;
+  }));
 }
 
 // ---------- wiring ----------
@@ -371,7 +399,7 @@ drop.addEventListener('drop', (e) => {
 const qs = new URLSearchParams(location.search);
 const shared = [qs.get('title'), qs.get('text'), qs.get('url')].filter(Boolean).join('\n');
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* sandboxed frame */ }
 
 // An image shared from the gallery arrives through the service worker (POST share target) and waits in a cache.
 async function takeSharedFromCache() {

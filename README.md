@@ -87,6 +87,18 @@ Keys stay on the server; the browser never sees them.
 
 Rate-limited to 30 scans per minute per IP.
 
+### Self-hosting the OCR files
+
+By default Tesseract.js and jsQR load from jsDelivr. To serve them yourself (needed where the page may only fetch its own files),
+copy them under `public/vendor/` and add `<meta name="lg-vendor" content="vendor/">` to `index.html`:
+
+```
+vendor/jsQR.js                                   jsqr/dist/jsQR.js
+vendor/tesseract/tesseract.min.js, worker.min.js tesseract.js@5/dist/
+vendor/tesseract/core/tesseract-core-*lstm.wasm.js tesseract.js-core@5
+vendor/tesseract/lang/{eng,ara}.traineddata      @tesseract.js-data/{eng,ara}/4.0.0_best_int/ (gunzipped)
+```
+
 ## Adding a reputation provider
 
 Append an object to `PROVIDERS` in `server/providers/index.js`:
