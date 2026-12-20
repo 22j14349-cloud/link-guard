@@ -315,13 +315,43 @@ function showPreview(blob, urls) {
   box.hidden = false;
 }
 
+// Where the page runs inside Claude (artifact preview), the screenshot can be read by Claude instead of on-device OCR:
+// enabled by <meta name="lg-ocr" content="claude">. Falls back to Tesseract when unavailable.
+const OCR_MODE = document.querySelector('meta[name="lg-ocr"]')?.content || 'device';
+let samplePromise;
+async function readWithClaude(blob) {
+  if (OCR_MODE !== 'claude' || !window.claude?.use) return null;
+  samplePromise ??= window.claude.use('sample').catch(() => null);
+  const sample = await samplePromise;
+  if (!sample) return null;
+  try {
+    const lim = await sample.limits?.();
+    if (lim && lim.images === false) return null;
+    const v = await sample.json(
+      'This is a screenshot a user suspects may contain a malicious link. Do NOT visit anything. ' +
+      'Transcribe it. Return JSON only: {"text": "<all visible text, exactly as written, any language>", ' +
+      '"urls": ["<every web address, link or bare domain exactly as shown, character for character; do not fix typos, do not add or guess anything>"]}',
+      { images: [blob], modelTier: 'default' });
+    if (!v || typeof v !== 'object') return null;
+    const text = typeof v.text === 'string' ? v.text : '';
+    const urls = [...new Set((Array.isArray(v.urls) ? v.urls : []).filter((u) => typeof u === 'string').flatMap((u) => extractUrls(u)))];
+    return { text, urls: urls.length ? urls : urlsFromOcr(text) };
+  } catch (e) {
+    console.warn('Claude OCR unavailable', e);
+    return null;
+  }
+}
+
 async function scanImage(blob) {
   results.replaceChildren();
   showPreview(blob, []);
   let urls = await decodeQr(blob);
   let text = urls.join('\n');
+  const viaClaude = !urls.length && OCR_MODE === 'claude' ? (setStatus('ocrRunning'), await readWithClaude(blob)) : null;
   if (urls.length) {
     setStatus('qrFound');
+  } else if (viaClaude) {
+    ({ text, urls } = viaClaude);
   } else {
     setStatus('ocrRunning');
     try {
