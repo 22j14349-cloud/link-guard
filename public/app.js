@@ -3,6 +3,7 @@ import { analyzeUrl } from './core/heuristics.js';
 import { analyzeMessage } from './core/message.js';
 import { combine } from './core/verdict.js';
 import { t, STRINGS } from './core/i18n.js';
+import { emergencyPlan, EXPOSURES } from './core/emergency.js';
 
 const $ = (s) => document.querySelector(s);
 const input = $('#input');
@@ -22,6 +23,7 @@ function applyLang() {
   $('#lang').textContent = t(lang, 'lang');
   document.title = `${t(lang, 'appName')} · ${lang === 'ar' ? STRINGS.en.appName : STRINGS.ar.appName}`;
   $('#mode').textContent = t(lang, server ? 'serverMode' : 'offlineMode');
+  renderExposures();
   if (lastRun) render(lastRun);
 }
 $('#lang').addEventListener('click', () => {
@@ -93,7 +95,11 @@ function evaluate(item) {
   if (item.sandbox?.status === 'done') reputation.push({ provider: 'urlscan.io', verdict: item.sandbox.verdict, detail: item.sandbox.detail });
   const exp = item.remote?.expanded;
   const expanded = Boolean(exp && !exp.error && exp.chain.length);
-  return combine(item.heur, { message: item.message, reputation, redirects, expanded });
+  return combine(item.heur, {
+    message: item.message, reputation, redirects, expanded,
+    evidence: item.sandbox?.status === 'done' ? item.sandbox.evidence : null,
+    domainAge: item.remote?.domain?.ageDays ?? null,
+  });
 }
 
 // ---------- rendering (textContent only: nothing from the link is ever turned into HTML) ----------
@@ -113,14 +119,15 @@ function render(items) {
     node.querySelector('.advice').textContent = t(lang, 'advice_' + v.verdict);
     node.querySelector('.reasons-title').textContent = t(lang, 'reasons');
 
-    const ul = node.querySelector('.reasons');
     const shown = v.findings.filter((f) => f.weight !== 0 || f.key.startsWith('rep') || f.key === 'redirectRisk' || f.key === 'invalid');
     if (!shown.length) shown.push({ key: 'noFindings', severity: 'info' });
-    for (const f of shown) {
-      const li = document.createElement('li');
-      li.className = f.weight < 0 ? 'good' : f.severity;
-      li.textContent = t(lang, f.key, f.params);
-      ul.append(li);
+    const li = (f) => { const el = document.createElement('li'); el.className = f.weight < 0 ? 'good' : f.severity; el.textContent = t(lang, f.key, f.params); return el; };
+    node.querySelector('.reasons').replaceChildren(...shown.slice(0, 3).map(li));
+    if (shown.length > 3) {
+      const more = node.querySelector('.more');
+      more.hidden = false;
+      more.querySelector('summary').textContent = t(lang, 'moreReasons', { count: shown.length });
+      more.querySelector('.reasons-more').replaceChildren(...shown.slice(3).map(li));
     }
 
     const chain = item.remote?.expanded?.chain || [];
@@ -147,7 +154,7 @@ function render(items) {
         li.textContent = `${r.provider}: ${t(lang, 'verdict_' + r.verdict)}${r.detail ? ' · ' + r.detail : ''}`;
         return li;
       });
-      for (const [id, name] of [['gsb', 'Google Safe Browsing'], ['vt', 'VirusTotal'], ['urlscan', 'urlscan.io']]) {
+      for (const [id, name] of [['webrisk', 'Google Web Risk'], ['gsb', 'Google Safe Browsing'], ['vt', 'VirusTotal'], ['urlscan', 'urlscan.io']]) {
         if (!prov[id]) { const li = document.createElement('li'); li.className = 'off'; li.textContent = `${name}: ${t(lang, 'provider_off')}`; lis.push(li); }
       }
       box.querySelector('ul').replaceChildren(...lis);
@@ -156,18 +163,34 @@ function render(items) {
     if (item.sandbox) {
       const box = node.querySelector('.sandbox');
       box.hidden = false;
-      box.querySelector('h3').textContent = t(lang, 'sandboxShot');
-      const img = box.querySelector('img');
-      const a = box.querySelector('a');
+      box.querySelector('h3').textContent = t(lang, 'watchTitle');
+      const watch = box.querySelector('.watch');
       if (item.sandbox.status === 'done') {
-        box.querySelector('.sandbox-status').textContent = '';
+        box.querySelector('.sandbox-status').textContent = t(lang, 'watchIntro');
+        const img = box.querySelector('img');
         img.src = item.sandbox.screenshot;
+        img.alt = t(lang, 'finalPage');
+        const ev = item.sandbox.evidence || {};
+        const fin = ev.finalUrl ? defang(ev.finalUrl) : '';
+        box.querySelector('.final-page').textContent = [ev.title, fin].filter(Boolean).join('  ·  ');
+        const evKeys = v.findings.filter((f) => f.key.startsWith('ev_'));
+        box.querySelector('.evidence').replaceChildren(...evKeys.map((f) => {
+          const el = document.createElement('li'); el.className = f.severity; el.textContent = t(lang, f.key, f.params); return el;
+        }));
+        const a = box.querySelector('a');
         a.href = item.sandbox.report;
         a.textContent = t(lang, 'sandboxReport');
       } else {
-        box.querySelector('.sandbox-status').textContent = t(lang, 'sandboxPending');
-        img.remove(); a.remove();
+        box.querySelector('.sandbox-status').textContent = t(lang, item.sandbox.status === 'timeout' ? 'advice_unknown' : 'sandboxPending');
+        watch.remove();
       }
+    }
+
+    if (v.verdict === 'suspicious' || v.verdict === 'dangerous') {
+      const b = node.querySelector('.clicked');
+      b.hidden = false;
+      b.textContent = t(lang, 'clickedBtn');
+      b.addEventListener('click', openEmergency);
     }
 
     const copy = node.querySelector('.copy');
@@ -178,6 +201,65 @@ function render(items) {
     });
     return node;
   }));
+}
+
+// ---------- "I already clicked" plan ----------
+const exposuresEl = $('#exposures');
+function renderExposures() {
+  const checked = new Set([...exposuresEl.querySelectorAll('input:checked')].map((i) => i.value));
+  exposuresEl.replaceChildren(...EXPOSURES.map((k) => {
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.value = k; cb.checked = checked.has(k);
+    label.append(cb, ' ', t(lang, 'exposure_' + k));
+    return label;
+  }));
+  if ($('#plan').childElementCount) showPlan();
+}
+function showPlan() {
+  const done = [...exposuresEl.querySelectorAll('input:checked')].map((i) => i.value);
+  $('#plan').replaceChildren(...emergencyPlan(done.length ? done : ['nothing']).map((k) => {
+    const li = document.createElement('li'); li.textContent = t(lang, k); return li;
+  }));
+}
+function openEmergency() {
+  const sec = $('#emergency');
+  sec.hidden = false;
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#clicked-open').addEventListener('click', openEmergency);
+$('#plan-btn').addEventListener('click', showPlan);
+
+// ---------- QR codes (decoded on the device) ----------
+let jsqrPromise;
+async function decodeQr(blob) {
+  try {
+    if ('BarcodeDetector' in window) {
+      const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const codes = await det.detect(await createImageBitmap(blob));
+      if (codes.length) return codes.map((c) => c.rawValue);
+    }
+  } catch { /* fall through to jsQR */ }
+  try {
+    jsqrPromise ??= new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+      s.onload = () => resolve(window.jsQR); s.onerror = reject;
+      document.head.append(s);
+    });
+    const jsQR = await jsqrPromise;
+    const bmp = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(img.data, img.width, img.height);
+    return code?.data ? [code.data] : [];
+  } catch {
+    return [];
+  }
 }
 
 // ---------- screenshot OCR (runs on the device; the image never leaves it) ----------
@@ -194,10 +276,16 @@ function loadTesseract() {
 }
 
 async function scanImage(blob) {
+  const qr = await decodeQr(blob);
+  if (qr.length) {
+    setStatus('qrFound');
+    input.value = qr.join('\n');
+    return scanText(input.value);
+  }
   setStatus('ocrRunning');
   try {
     const Tesseract = await loadTesseract();
-    const worker = await Tesseract.createWorker('eng');
+    const worker = await Tesseract.createWorker(['eng', 'ara']); // Arabic too, so the message text can be analysed
     const { data } = await worker.recognize(blob);
     await worker.terminate();
     // OCR often splits URLs at line breaks or inserts spaces around dots/slashes.

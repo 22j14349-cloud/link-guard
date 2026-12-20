@@ -2,6 +2,8 @@
 //   name: string, enabled(env): boolean, check(url, { env, fetch }): Promise<{ verdict, detail, link? }>
 // verdict is 'safe' | 'suspicious' | 'dangerous' | 'unknown'. Add a provider by appending to PROVIDERS.
 
+import { extractEvidence } from '../evidence.js';
+
 const GSB_THREATS = ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE', 'POTENTIALLY_HARMFUL_APPLICATION'];
 
 export const safeBrowsing = {
@@ -28,6 +30,25 @@ export const safeBrowsing = {
       const types = [...new Set(data.matches.map((m) => m.threatType))].join(', ');
       return { verdict: 'dangerous', detail: types };
     }
+    return { verdict: 'safe', detail: '' };
+  },
+};
+
+// Google Web Risk: the commercial-use counterpart of Safe Browsing (free tier, then pay per 1,000 lookups).
+export const webRisk = {
+  name: 'Google Web Risk',
+  id: 'webrisk',
+  enabled: (env) => Boolean(env.WEBRISK_API_KEY),
+  async check(url, { env, fetch }) {
+    const q = new URLSearchParams();
+    for (const tt of ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE', 'SOCIAL_ENGINEERING_EXTENDED_COVERAGE']) q.append('threatTypes', tt);
+    q.set('uri', url);
+    q.set('key', env.WEBRISK_API_KEY);
+    const res = await fetch(`https://webrisk.googleapis.com/v1/uris:search?${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const types = data?.threat?.threatTypes || [];
+    if (types.length) return { verdict: 'dangerous', detail: types.join(', ') };
     return { verdict: 'safe', detail: '' };
   },
 };
@@ -74,7 +95,7 @@ export const urlscan = {
     const res = await fetch('https://urlscan.io/api/v1/scan/', {
       method: 'POST',
       headers: { 'API-Key': env.URLSCAN_API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({ url, visibility: env.URLSCAN_VISIBILITY || 'unlisted' }),
+      body: JSON.stringify({ url, visibility: env.URLSCAN_VISIBILITY || 'private' }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -86,20 +107,27 @@ export const urlscan = {
     if (res.status === 404) return { status: 'pending' };
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const o = data?.verdicts?.overall || {};
-    const verdict = o.malicious ? 'dangerous' : (o.score || 0) > 0 ? 'suspicious' : 'safe';
+    // The rendered DOM tells us which fields the page asks for. Best effort: the verdict stands without it.
+    let dom = '';
+    try {
+      const d = await fetch(`https://urlscan.io/dom/${uuid}/`);
+      if (d.ok) dom = await d.text();
+    } catch { /* ignore */ }
+    const evidence = extractEvidence(data, dom);
+    const verdict = evidence.malicious ? 'dangerous' : evidence.score > 0 ? 'suspicious' : 'safe';
     return {
       status: 'done',
       verdict,
-      detail: [o.categories?.join(', '), o.brands?.map((b) => b.name || b).join(', ')].filter(Boolean).join(' · '),
+      detail: [evidence.categories.join(', '), evidence.brands.join(', ')].filter(Boolean).join(' · '),
       screenshot: `https://urlscan.io/screenshots/${uuid}.png`,
       report: `https://urlscan.io/result/${uuid}/`,
-      finalUrl: data?.page?.url || null,
+      finalUrl: evidence.finalUrl,
+      evidence,
     };
   },
 };
 
-export const PROVIDERS = [safeBrowsing, virusTotal];
+export const PROVIDERS = [webRisk, safeBrowsing, virusTotal];
 
 export async function runReputation(url, { env, fetch, providers = PROVIDERS }) {
   const active = providers.filter((p) => p.enabled(env));

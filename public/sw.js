@@ -1,7 +1,7 @@
 // Offline shell: the heuristics run fully offline once the app has been opened once.
-const CACHE = 'link-guard-v1';
+const CACHE = 'link-guard-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg',
-  'core/extract.js', 'core/heuristics.js', 'core/brands.js', 'core/punycode.js', 'core/message.js', 'core/verdict.js', 'core/i18n.js'];
+  'core/extract.js', 'core/heuristics.js', 'core/brands.js', 'core/punycode.js', 'core/message.js', 'core/verdict.js', 'core/i18n.js', 'core/emergency.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

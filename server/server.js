@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { expandRedirects } from './safe-fetch.js';
 import { PROVIDERS, runReputation, urlscan } from './providers/index.js';
 import { normalizeUrl } from '../public/core/extract.js';
+import { registrableDomain } from '../public/core/heuristics.js';
+import { domainAgeDays } from './evidence.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -71,14 +73,20 @@ export function createHandler({ env = process.env, fetchImpl = globalThis.fetch,
 
       const expanded = await expand(u.href);
       const targets = [...new Set([u.href, expanded.final])];
-      const reputation = (await Promise.all(targets.map(async (t) =>
-        (await runReputation(t, { env, fetch: fetchImpl })).map((r) => ({ ...r, url: t }))))).flat();
+      const finalHost = new URL(expanded.final).hostname;
+      const isIp = /^[\d.]+$|^\[/.test(finalHost);
+      const domain = isIp ? null : registrableDomain(finalHost);
+      const [reputation, ageDays] = await Promise.all([
+        Promise.all(targets.map(async (t) =>
+          (await runReputation(t, { env, fetch: fetchImpl })).map((r) => ({ ...r, url: t })))).then((r) => r.flat()),
+        domain && env.RDAP_DISABLED !== '1' ? domainAgeDays(domain, { fetch: fetchImpl }) : null,
+      ]);
 
       let sandbox = null;
       if (urlscan.enabled(env)) {
         try { sandbox = await urlscan.submit(expanded.final, { env, fetch: fetchImpl }); } catch (e) { sandbox = { error: e.message }; }
       }
-      return send(res, 200, { url: u.href, expanded, reputation, sandbox, providers: providerStatus() });
+      return send(res, 200, { url: u.href, expanded, reputation, domain: domain && { name: domain, ageDays }, sandbox, providers: providerStatus() });
     }
 
     const m = url.pathname.match(/^\/api\/sandbox\/([0-9a-f-]{36})$/i);

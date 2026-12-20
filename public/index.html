@@ -41,6 +41,15 @@
     <p class="mode" id="mode"></p>
     <section id="results" aria-live="polite"></section>
 
+    <button id="clicked-open" class="clicked-btn" type="button" data-i18n="clickedBtn"></button>
+    <section class="card emergency" id="emergency" hidden>
+      <h2 data-i18n="clickedTitle"></h2>
+      <p data-i18n="clickedQ"></p>
+      <div class="exposures" id="exposures"></div>
+      <button id="plan-btn" class="primary" type="button" data-i18n="showPlan"></button>
+      <ol class="plan" id="plan"></ol>
+    </section>
+
     <p class="privacy" data-i18n="privacy"></p>
   </main>
 
@@ -56,10 +65,25 @@
       <p class="advice"></p>
       <h3 class="reasons-title"></h3>
       <ul class="reasons"></ul>
+      <details class="more" hidden><summary></summary><ul class="reasons-more"></ul></details>
       <div class="chain" hidden><h3></h3><ol dir="ltr"></ol></div>
       <div class="rep" hidden><h3></h3><ul></ul></div>
-      <div class="sandbox" hidden><h3></h3><p class="sandbox-status"></p><img alt="" loading="lazy"><a class="report" target="_blank" rel="noopener noreferrer"></a></div>
-      <button class="ghost copy" type="button"></button>
+      <div class="sandbox" hidden>
+        <h3></h3>
+        <p class="sandbox-status"></p>
+        <div class="watch">
+          <img alt="" loading="lazy">
+          <div>
+            <p class="final-page" dir="auto"></p>
+            <ul class="evidence"></ul>
+            <a class="report" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="ghost copy" type="button"></button>
+        <button class="ghost clicked" type="button" hidden></button>
+      </div>
     </article>
   </template>
 

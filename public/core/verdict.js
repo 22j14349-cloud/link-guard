@@ -4,6 +4,31 @@ export const THRESHOLDS = { suspicious: 25, dangerous: 60 };
 
 const RANK = { safe: 0, unknown: 0, suspicious: 1, dangerous: 2 };
 
+/** Findings from the sandbox run ("what would have happened if you clicked"). */
+export function evidenceFindings(ev, { official = false } = {}) {
+  const out = [];
+  if (!ev) return out;
+  const add = (key, weight, params) => out.push({ key, weight, severity: weight >= 40 ? 'high' : weight >= 15 ? 'medium' : 'low', ...(params ? { params } : {}) });
+  if (ev.downloads?.length) add('ev_download', 45, { file: ev.downloads.map((d) => d.filename).join(', ') });
+  if (!official) {
+    if (ev.asks?.card) add('ev_card', 35);
+    if (ev.asks?.password) add('ev_password', 25);
+    if (ev.asks?.otp) add('ev_otp', 25);
+    if (ev.asks?.idNumber) add('ev_id', 20);
+    if (ev.brands?.length) add('ev_brand', 30, { brand: ev.brands.join(', ') });
+  }
+  if (Number.isFinite(ev.tlsAgeDays) && ev.tlsAgeDays < 14 && !official) add('ev_newCert', 10, { days: ev.tlsAgeDays });
+  return out;
+}
+
+export function domainAgeFindings(days) {
+  if (!Number.isFinite(days)) return [];
+  if (days < 30) return [{ key: 'newDomain', weight: 30, severity: 'medium', params: { days } }];
+  if (days < 180) return [{ key: 'youngDomain', weight: 10, severity: 'low', params: { days } }];
+  if (days > 3 * 365) return [{ key: 'oldDomain', weight: -5, severity: 'info', params: { years: Math.floor(days / 365) } }];
+  return [];
+}
+
 export function verdictFromScore(score) {
   if (score >= THRESHOLDS.dangerous) return 'dangerous';
   if (score >= THRESHOLDS.suspicious) return 'suspicious';
@@ -17,10 +42,19 @@ export function verdictFromScore(score) {
  * @param {Array}  [opts.reputation]  [{ provider, verdict: 'safe'|'suspicious'|'dangerous'|'unknown', detail }]
  * @param {Array}  [opts.redirects]   heuristic results for each hop after expanding the link
  * @param {boolean} [opts.expanded]   true when the scan server resolved the link's final destination
+ * @param {object} [opts.evidence]    sandbox evidence (see server/evidence.js)
+ * @param {number} [opts.domainAge]   days since the final domain was registered
  */
-export function combine(heur, { message, reputation = [], redirects = [], expanded = false } = {}) {
+export function combine(heur, { message, reputation = [], redirects = [], expanded = false, evidence = null, domainAge = null } = {}) {
   const findings = [...heur.findings];
   let score = heur.score;
+  const official = heur.findings.some((f) => f.key === 'officialDomain');
+
+  for (const f of [...domainAgeFindings(domainAge), ...evidenceFindings(evidence, { official })]) {
+    findings.push(f);
+    score += f.weight;
+  }
+  score = Math.max(0, Math.min(100, score));
 
   // A short link we couldn't follow hides its destination: never call it safe on its own.
   if (!expanded && heur.findings.some((f) => f.key === 'shortener')) {
@@ -52,5 +86,8 @@ export function combine(heur, { message, reputation = [], redirects = [], expand
   else if (verdict === 'suspicious') score = Math.max(score, THRESHOLDS.suspicious);
 
   if (!heur.url) verdict = 'unknown';
+  // Strongest reasons first; reputation hits stay on top.
+  const top = (k) => (k.startsWith('rep') || k === 'redirectRisk' ? 1 : 0);
+  findings.sort((a, b) => (top(b.key) - top(a.key)) || (b.weight - a.weight));
   return { verdict, score, findings };
 }

@@ -11,7 +11,7 @@ Link Guard is a responsive web app / PWA (phone and desktop, Arabic and English)
 |---|---|
 | Paste a link | Analysed instantly, offline. |
 | Paste a whole SMS / WhatsApp / e-mail | Every link is extracted (including defanged `hxxp://evil[.]com` and bare `absher-sa.com/login`), and the message text itself is scored for scam cues. |
-| Screenshot | Paste (Ctrl+V), drag-and-drop or pick an image. Text is read **on the device** with Tesseract.js; the image is never uploaded. |
+| Screenshot | Paste (Ctrl+V), drag-and-drop or pick an image. QR codes are decoded first; otherwise text (Arabic + English) is read **on the device** with Tesseract.js. The image is never uploaded. |
 | Android "Share" | Installed as a PWA, Link Guard appears in the share sheet (Web Share Target), so you can share a suspicious message straight to it. |
 
 ### Layers of analysis
@@ -27,9 +27,15 @@ Link Guard is a responsive web app / PWA (phone and desktop, Arabic and English)
 2. **Scan server** (`server/`, optional)
    - Follows redirects **server-side** to reveal where short links really go. Only status codes and `Location` headers are read; page bodies are discarded.
      Every hop's DNS answer is checked so links can't reach private / internal addresses (SSRF guard).
-   - Reputation lookups through pluggable providers: **Google Safe Browsing v4**, **VirusTotal v3**.
-   - **urlscan.io sandbox**: the link is opened in urlscan's isolated cloud browser; the app shows its verdict and a screenshot of the page, so you can see the page without visiting it.
-3. **Verdict** (`public/core/verdict.js`): score 0–100 → safe (< 25), suspicious (25–59), dangerous (≥ 60).
+   - Reputation lookups through pluggable providers: **Google Web Risk** (allowed in commercial products), **Google Safe Browsing v4** (non-commercial), **VirusTotal v3**.
+   - **Domain age** from RDAP (free, no key): a site registered a few days ago is a strong scam signal.
+   - **"Open it for you" (افتحه عنك)**: the link is opened in urlscan.io's isolated cloud browser as a *private* scan. The app then shows
+     **"See what would have happened"**: a screenshot of the final page plus plain-language evidence read from the rendered page:
+     it asks for your card number / password / OTP / national ID, it tried to download `update.apk`, its certificate is 2 days old, it imitates Absher.
+3. **"Already clicked it?" plan** (`public/core/emergency.js`): tick what you did (entered a password, card details, an OTP, your ID, downloaded a file)
+   and get ordered steps: call the bank, freeze the card, change passwords, remove the app, then report: SMS to **330330** (CST), **Kollona Amn** (كلنا أمن) app,
+   Google's phishing report, and escalation to **SAMA Cares** (samacares.sa).
+4. **Verdict** (`public/core/verdict.js`): score 0–100 → safe (< 25), suspicious (25–59), dangerous (≥ 60).
    A link is judged by its worst redirect hop, any threat-database hit raises the verdict, an official brand domain lowers it, and an un-followed short link is never called safe.
 
 Without the server (for example hosted as static files) the app runs in **local mode**: heuristics only, fully offline after the first visit.
@@ -43,7 +49,8 @@ Without the server (for example hosted as static files) the app runs in **local 
 | Reads the whole message, not just the link | no | no | yes | **yes, with Arabic smishing patterns** |
 | Screenshot input | no | no | yes (uploaded to vendor) | **yes, OCR stays on the device** |
 | Works offline | no | no | no | **yes (heuristics)** |
-| Sandbox screenshot of the page | no | urlscan only | no | **yes (urlscan.io)** |
+| Sandbox screenshot of the page | no | urlscan only | no | **yes, with plain-language evidence** |
+| Help after you clicked | no | no | no | **yes, step-by-step plan with Saudi reporting channels** |
 | Gulf brands (Absher, Nafath, STC, Al Rajhi…) | generic | generic | generic | **built in** |
 | Open source, self-hostable, keys stay yours | no | no | no | **yes** |
 
@@ -63,9 +70,12 @@ Open the URL on a phone on the same network and choose "Add to Home screen" to i
 
 | Variable | Service | Notes |
 |---|---|---|
-| `GSB_API_KEY` | [Google Safe Browsing](https://developers.google.com/safe-browsing/v4/get-started) | The v4 Lookup API is free for non-commercial use; commercial use needs Google Web Risk. |
-| `VT_API_KEY` | [VirusTotal](https://www.virustotal.com/gui/my-apikey) | Free public key: 4 requests/minute, 500/day, non-commercial. |
-| `URLSCAN_API_KEY` | [urlscan.io](https://urlscan.io/user/profile/) | `URLSCAN_VISIBILITY` defaults to `unlisted`. |
+| `WEBRISK_API_KEY` | [Google Web Risk](https://cloud.google.com/web-risk/docs/lookup-api) | Commercial use allowed: free up to 100k lookups/month, then $0.50 per 1,000. |
+| `GSB_API_KEY` | [Google Safe Browsing](https://developers.google.com/safe-browsing/v4/get-started) | Free, **non-commercial only**. |
+| `VT_API_KEY` | [VirusTotal](https://www.virustotal.com/gui/my-apikey) | Free public key: 4 requests/minute, 500/day, **non-commercial only**; a paid product needs VirusTotal Premium. |
+| `URLSCAN_API_KEY` | [urlscan.io](https://urlscan.io/user/profile/) | `URLSCAN_VISIBILITY` defaults to `private`, so scans are never published. |
+
+For a free graduation project or demo any key works. Before charging users, switch to Web Risk and a VirusTotal Premium (or other commercial) feed.
 
 Keys stay on the server; the browser never sees them.
 
@@ -113,5 +123,6 @@ test/              node:test suites (npm test)
 
 - Native wrappers (Capacitor) to read links straight from SMS on Android and add an iOS share extension.
 - Community reporting: let users report confirmed scams to build a regional feed of Arabic smishing domains.
-- Domain-age lookup (RDAP) so a domain registered yesterday raises the score.
+- Our own disposable Chromium sandbox (container per scan) to draw arrows on the screenshot and compare side by side with the real brand site.
+- Family mode: alert a relative when a parent scans a dangerous link.
 - Browser extension that checks links on hover in search results.
