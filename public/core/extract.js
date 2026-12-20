@@ -6,7 +6,7 @@ export function refang(text) {
     .replace(/h[xX]{2}p(s?):\/\//g, 'http$1://')
     .replace(/\[\s*\.\s*\]|\(\s*\.\s*\)|\{\s*\.\s*\}|\[dot\]|\(dot\)/gi, '.')
     .replace(/\[\s*:\s*\]/g, ':')
-    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, ''); // zero-width chars used to hide links
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ''); // zero-width and bidi control chars used to hide or flip links
 }
 
 // Domains without a scheme, e.g. "absher-sa.com/login" in an SMS.
@@ -65,4 +65,20 @@ export function normalizeUrl(input) {
 /** Make a URL safe to display: not clickable, dots bracketed (industry "defang" style). */
 export function defang(url) {
   return String(url).replace(/^http/i, 'hxxp').replace(/\./g, '[.]');
+}
+
+/** Pull URLs out of OCR text, repairing the usual OCR damage (spaces around dots/slashes, odd quote marks). */
+export function urlsFromOcr(raw) {
+  const cleaned = String(raw)
+    .replace(/[\u2018\u2019\u201C\u201D«»]/g, ' ')
+    .replace(/\s*([./?=&_])\s*/g, '$1')
+    .replace(/(https?)\s*:\s*\/\s*\/\s*/gi, '$1://');
+  // Joining across spaces can glue sentences together ("hold. Pay" -> "hold.Pay"): a bare domain with
+  // capital letters in its host is almost always such an artefact, so drop it.
+  return extractUrls(cleaned).filter((u) => {
+    if (/^(javascript|data):/i.test(u)) return true;
+    if (/^[a-z]+:\/\//i.test(u)) return true;
+    const host = u.split(/[/?#:]/)[0];
+    return /\.[a-z]{2,}$/.test(host) && host === host.toLowerCase();
+  });
 }

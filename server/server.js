@@ -120,6 +120,10 @@ export function createHandler({ env = process.env, fetchImpl = globalThis.fetch,
     const url = new URL(req.url, 'http://local');
     try {
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      if (req.method === 'POST' && url.pathname === '/share-target') {
+        req.resume(); // the service worker normally handles this; without it we can only open the app
+        return send(res, 303, '', { location: '/' });
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
       return await staticFile(req, res, url);
     } catch (e) {

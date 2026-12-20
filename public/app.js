@@ -1,4 +1,4 @@
-import { extractUrls, defang } from './core/extract.js';
+import { extractUrls, defang, refang, urlsFromOcr } from './core/extract.js';
 import { analyzeUrl } from './core/heuristics.js';
 import { analyzeMessage } from './core/message.js';
 import { combine } from './core/verdict.js';
@@ -44,10 +44,10 @@ async function detectServer() {
 // ---------- scanning ----------
 function setStatus(key, params) { statusEl.textContent = key ? t(lang, key, params) : ''; }
 
-async function scanText(text) {
-  const urls = extractUrls(text).slice(0, 10);
+async function scanText(text, { urls: given, keepStatus = false } = {}) {
+  const urls = (given || extractUrls(text)).slice(0, 10);
   if (!urls.length) { setStatus('noUrl'); results.replaceChildren(); return; }
-  setStatus('scanning');
+  if (!keepStatus) setStatus('scanning');
   const message = analyzeMessage(text);
   const items = urls.map((u) => ({ heur: analyzeUrl(u), message, remote: null, sandbox: null }));
   lastRun = items;
@@ -68,7 +68,7 @@ async function scanText(text) {
       } catch { /* stay with offline verdict */ }
     }));
   }
-  setStatus('');
+  if (!keepStatus) setStatus('');
 }
 
 async function pollSandbox(item, items) {
@@ -275,29 +275,70 @@ function loadTesseract() {
   return tesseractPromise;
 }
 
-async function scanImage(blob) {
-  const qr = await decodeQr(blob);
-  if (qr.length) {
-    setStatus('qrFound');
-    input.value = qr.join('\n');
-    return scanText(input.value);
-  }
-  setStatus('ocrRunning');
+// Small screenshots OCR badly: upscale to ~2000px wide and convert to high-contrast greyscale first.
+async function prepareForOcr(blob) {
   try {
-    const Tesseract = await loadTesseract();
-    const worker = await Tesseract.createWorker(['eng', 'ara']); // Arabic too, so the message text can be analysed
-    const { data } = await worker.recognize(blob);
-    await worker.terminate();
-    // OCR often splits URLs at line breaks or inserts spaces around dots/slashes.
-    const text = data.text.replace(/\s*([./:])\s*/g, '$1');
-    const urls = extractUrls(text);
-    if (!urls.length) { setStatus('ocrNoUrl'); return; }
-    input.value = data.text.trim();
-    await scanText(data.text + '\n' + urls.join('\n'));
-  } catch (e) {
-    console.error(e);
-    setStatus('ocrFailed');
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(3, Math.max(1, 2000 / bmp.width));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) { const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; d[i] = d[i + 1] = d[i + 2] = g; sum += g; }
+    // Dark-mode screenshots (light text on dark background): invert so text is dark.
+    if (sum / (d.length / 4) < 110) for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255 - d[i]; }
+    ctx.putImageData(img, 0, 0);
+    return await new Promise((r) => canvas.toBlob((b) => r(b || blob), 'image/png'));
+  } catch {
+    return blob;
   }
+}
+
+function showPreview(blob, urls) {
+  const box = $('#shot-preview');
+  const img = box.querySelector('img');
+  if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob);
+  $('#shot-read').textContent = urls.map(defang).join('\n');
+  box.hidden = false;
+}
+
+async function scanImage(blob) {
+  results.replaceChildren();
+  showPreview(blob, []);
+  let urls = await decodeQr(blob);
+  let text = urls.join('\n');
+  if (urls.length) {
+    setStatus('qrFound');
+  } else {
+    setStatus('ocrRunning');
+    try {
+      const Tesseract = await loadTesseract();
+      const worker = await Tesseract.createWorker(['eng', 'ara']); // Arabic too, so the message text can be analysed
+      const { data } = await worker.recognize(await prepareForOcr(blob));
+      await worker.terminate();
+      text = data.text;
+      urls = urlsFromOcr(text);
+    } catch (e) {
+      console.error(e);
+      setStatus('ocrFailed');
+      return;
+    }
+  }
+  if (!urls.length) { setStatus('ocrNoUrl'); return; }
+  showPreview(blob, urls);
+  // The link goes straight to the checks (and the remote sandbox): the person never copies or taps it.
+  // Show the message with its links defanged (hxxps://evil[.]com) so nothing in the box can be copied and opened by mistake.
+  input.value = urls.reduce((acc, u) => acc.split(u).join(defang(u)), refang(text).replace(/\s*([./:])\s*(?=[a-z0-9])/gi, '$1')).trim();
+  const sandbox = server?.providers?.urlscan;
+  setStatus(sandbox ? 'ocrReadSandbox' : 'ocrRead', { count: urls.length });
+  await scanText(text, { urls, keepStatus: true });
+  if (!sandbox) statusEl.textContent += ' ' + t(lang, 'noSandbox');
 }
 
 // ---------- wiring ----------
@@ -332,7 +373,21 @@ const shared = [qs.get('title'), qs.get('text'), qs.get('url')].filter(Boolean).
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-detectServer().then(() => {
+// An image shared from the gallery arrives through the service worker (POST share target) and waits in a cache.
+async function takeSharedFromCache() {
+  if (!qs.has('shared') || !('caches' in window)) return false;
+  history.replaceState(null, '', location.pathname);
+  const c = await caches.open('link-guard-share');
+  const img = await c.match('shared-image');
+  const txt = await c.match('shared-text');
+  await Promise.all([c.delete('shared-image'), c.delete('shared-text')]);
+  if (img) { setStatus('sharedImage'); await scanImage(await img.blob()); return true; }
+  if (txt) { const s = await txt.text(); input.value = s; await scanText(s); return true; }
+  return false;
+}
+
+detectServer().then(async () => {
+  if (await takeSharedFromCache()) return;
   if (shared) {
     input.value = shared;
     history.replaceState(null, '', location.pathname);

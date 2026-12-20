@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractUrls, refang, normalizeUrl, defang } from '../public/core/extract.js';
+import { extractUrls, refang, normalizeUrl, defang, urlsFromOcr } from '../public/core/extract.js';
 import { toUnicode, decodeLabel } from '../public/core/punycode.js';
 import { analyzeUrl, registrableDomain, detectBrandAbuse } from '../public/core/heuristics.js';
 import { skeleton, levenshtein } from '../public/core/brands.js';
@@ -146,4 +146,11 @@ test('Gulf dialect scam cues', () => {
   const m = analyzeMessage('حسابك بينقفل الحين، ارسل الرمز اللي وصلك');
   const k = m.findings.map((f) => f.key);
   assert.ok(k.includes('msg_accountThreat') && k.includes('msg_credentials') && k.includes('msg_urgency'));
+});
+
+test('OCR text repair finds links broken by spaces', () => {
+  assert.deepEqual(urlsFromOcr('Your parcel is on hold. Pay here:\nhttps : // paypa1-secure . top / login'), ['https://paypa1-secure.top/login']);
+  assert.deepEqual(urlsFromOcr('عزيزي العميل حدّث بياناتك عبر absher-sa . com/login خلال 24 ساعة'), ['absher-sa.com/login']);
+  assert.deepEqual(urlsFromOcr('شكرا لك. مع السلامة'), []);
+  assert.deepEqual(urlsFromOcr('عبر الرابط: https://absher-sa-update.top/login\u200f'), ['https://absher-sa-update.top/login']);
 });

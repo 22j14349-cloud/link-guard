@@ -11,8 +11,8 @@ Link Guard is a responsive web app / PWA (phone and desktop, Arabic and English)
 |---|---|
 | Paste a link | Analysed instantly, offline. |
 | Paste a whole SMS / WhatsApp / e-mail | Every link is extracted (including defanged `hxxp://evil[.]com` and bare `absher-sa.com/login`), and the message text itself is scored for scam cues. |
-| Screenshot | Paste (Ctrl+V), drag-and-drop or pick an image. QR codes are decoded first; otherwise text (Arabic + English) is read **on the device** with Tesseract.js. The image is never uploaded. |
-| Android "Share" | Installed as a PWA, Link Guard appears in the share sheet (Web Share Target), so you can share a suspicious message straight to it. |
+| **Screenshot → sandbox, hands-free** | The big "Check a screenshot" button (or paste / drop / share from the gallery). QR codes are decoded first; otherwise the image is upscaled, greyscaled (dark-mode screenshots inverted) and read **on the device** with Tesseract.js (Arabic + English). The link it finds goes straight to the checks and the remote sandbox. You never copy, type or tap it: the app only ever shows it defanged (`hxxps://evil[.]com`). The image itself is never uploaded. |
+| Android "Share" | Installed as a PWA, Link Guard appears in the share sheet for **text and images** (Web Share Target, handled by the service worker), so you can share a screenshot or message straight from the gallery or WhatsApp. |
 
 ### Layers of analysis
 

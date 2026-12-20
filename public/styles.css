@@ -66,3 +66,14 @@ li.off { color: var(--off); }
 .evidence { margin-bottom: 8px; }
 .watch img { max-height: 460px; object-fit: cover; object-position: top; width: 100%; }
 .plan li { overflow-wrap: anywhere; }
+
+.shot-big { display: flex; align-items: center; gap: 14px; padding: 18px; border: 2px dashed var(--brand); border-radius: 14px; cursor: pointer; margin: 0; background: color-mix(in srgb, var(--brand) 7%, transparent); }
+.shot-big:hover, .input-card.over .shot-big { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.shot-icon { font-size: 2.2rem; line-height: 1; }
+.shot-title { display: block; font-size: 1.15rem; font-weight: 700; color: var(--brand); }
+.shot-sub { display: block; font-weight: 400; color: var(--muted); font-size: .9rem; }
+.shot-preview { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+.shot-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.shot-preview span { font-family: ui-monospace, monospace; font-size: .85rem; word-break: break-all; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; margin: 14px 0 10px; }
+.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
