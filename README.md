@@ -10,20 +10,20 @@ Link Guard is a responsive web app / PWA (phone and desktop, Arabic and English)
 | Input | How |
 |---|---|
 | Paste a link | Analysed instantly, offline. |
-| Paste a whole SMS / WhatsApp / e-mail | Every link is extracted (including defanged `hxxp://evil[.]com` and bare `absher-sa.com/login`), and the message text itself is scored for scam cues. |
-| **Screenshot → sandbox, hands-free** | The big "Check a screenshot" button (or paste / drop / share from the gallery). QR codes are decoded first; otherwise the image is upscaled, greyscaled (dark-mode screenshots inverted) and read **on the device** with Tesseract.js (Arabic + English). The link it finds goes straight to the checks and the remote sandbox. You never copy, type or tap it: the app only ever shows it defanged (`hxxps://evil[.]com`). The image itself is never uploaded. |
+| Paste a whole SMS / WhatsApp / e-mail | Every link is extracted (including defanged `hxxp://evil[.]com` and bare `bankmuscat-om.com/login`), and the message text itself is scored for scam cues. |
+| **Screenshot → sandbox, hands-free** | Links that wrap onto a second line in a chat bubble are re-joined. The big "Check a screenshot" button (or paste / drop / share from the gallery). QR codes are decoded first; otherwise the image is upscaled, greyscaled (dark-mode screenshots inverted) and read **on the device** with Tesseract.js (Arabic + English). The link it finds goes straight to the checks and the remote sandbox. You never copy, type or tap it: the app only ever shows it defanged (`hxxps://evil[.]com`). The image itself is never uploaded. |
 | Android "Share" | Installed as a PWA, Link Guard appears in the share sheet for **text and images** (Web Share Target, handled by the service worker), so you can share a screenshot or message straight from the gallery or WhatsApp. |
 
 ### Layers of analysis
 
 1. **Offline heuristics** (`public/core/`, runs in the browser and in Node)
    - Brand impersonation: lookalike domains (`paypa1.com`, `rnicrosoft`), homoglyph / punycode attacks (`pаypal.com` with a Cyrillic `а`),
-     brand name in the wrong place (`paypal.com.secure-login.xyz`, `absher-sa.com`), right name with the wrong ending (`netflix.co`).
-     The brand list is tuned for the Gulf region (Absher, Nafath, STC, Al Rajhi, SNB, Aramex, SMSA, SPL, Emirates NBD, etisalat…) plus global brands.
+     brand name in the wrong place (`bankmuscat.tdgsc.shop`, `paypal.com.secure-login.xyz`, `omantel-pay.top`), right name with the wrong ending (`netflix.co`).
+     The brand list is tuned for Oman (Bank Muscat, Bank Dhofar, NBO, Sohar International, Bank Nizwa, Ahli Bank, Omantel, Ooredoo, Vodafone, ROP, Oman Post, Asyad, Tax Authority, Oman Air…) plus global brands.
    - Structure: raw IP hosts, `user@host` tricks, excessive subdomains, odd ports, very long / heavily encoded URLs, open-redirect parameters.
    - Delivery: URL shorteners, cheap TLDs common in abuse, free hosting (netlify.app, pages.dev, github.io…).
    - Malware: direct downloads of `.apk`, `.exe`, `.scr`, `.msi`, archives…
-   - Message context (Arabic + English): urgency, account-suspension threats, prizes, parcel / customs fees, payment, OTP / password requests.
+   - Message context (Arabic + English): urgency, expiring reward points, account-suspension threats, prizes, parcel / customs fees, payment, OTP / password requests.
 2. **Scan server** (`server/`, optional)
    - Follows redirects **server-side** to reveal where short links really go. Only status codes and `Location` headers are read; page bodies are discarded.
      Every hop's DNS answer is checked so links can't reach private / internal addresses (SSRF guard).
@@ -31,10 +31,10 @@ Link Guard is a responsive web app / PWA (phone and desktop, Arabic and English)
    - **Domain age** from RDAP (free, no key): a site registered a few days ago is a strong scam signal.
    - **"Open it for you" (افتحه عنك)**: the link is opened in urlscan.io's isolated cloud browser as a *private* scan. The app then shows
      **"See what would have happened"**: a screenshot of the final page plus plain-language evidence read from the rendered page:
-     it asks for your card number / password / OTP / national ID, it tried to download `update.apk`, its certificate is 2 days old, it imitates Absher.
+     it asks for your card number / password / OTP / national ID, it tried to download `update.apk`, its certificate is 2 days old, it imitates Bank Muscat.
 3. **"Already clicked it?" plan** (`public/core/emergency.js`): tick what you did (entered a password, card details, an OTP, your ID, downloaded a file)
-   and get ordered steps: call the bank, freeze the card, change passwords, remove the app, then report: SMS to **330330** (CST), **Kollona Amn** (كلنا أمن) app,
-   Google's phishing report, and escalation to **SAMA Cares** (samacares.sa).
+   and get ordered steps: call the bank, freeze the card, change passwords, remove the app, then report to the **Royal Oman Police** (Cybercrime Directorate,
+   call centre or rop.gov.om), report the link to Google, and escalate to the **Central Bank of Oman** (cbo.gov.om) if the bank doesn't respond.
 4. **Verdict** (`public/core/verdict.js`): score 0–100 → safe (< 25), suspicious (25–59), dangerous (≥ 60).
    A link is judged by its worst redirect hop, any threat-database hit raises the verdict, an official brand domain lowers it, and an un-followed short link is never called safe.
 
@@ -50,8 +50,8 @@ Without the server (for example hosted as static files) the app runs in **local 
 | Screenshot input | no | no | yes (uploaded to vendor) | **yes, OCR stays on the device** |
 | Works offline | no | no | no | **yes (heuristics)** |
 | Sandbox screenshot of the page | no | urlscan only | no | **yes, with plain-language evidence** |
-| Help after you clicked | no | no | no | **yes, step-by-step plan with Saudi reporting channels** |
-| Gulf brands (Absher, Nafath, STC, Al Rajhi…) | generic | generic | generic | **built in** |
+| Help after you clicked | no | no | no | **yes, step-by-step plan with Omani reporting channels** |
+| Omani brands (Bank Muscat, Omantel, Ooredoo, ROP, Oman Post…) | generic | generic | generic | **built in** |
 | Open source, self-hostable, keys stay yours | no | no | no | **yes** |
 
 ## Run it

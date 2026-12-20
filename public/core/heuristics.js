@@ -20,7 +20,8 @@ export const SUSPICIOUS_TLDS = new Set([
 
 // Two-level public suffixes we care about (no full PSL to keep the bundle tiny).
 const MULTI_SUFFIXES = new Set([
-  'com.sa', 'net.sa', 'org.sa', 'gov.sa', 'edu.sa', 'med.sa', 'sch.sa',
+  'com.om', 'co.om', 'net.om', 'org.om', 'gov.om', 'edu.om', 'med.om', 'pro.om', 'ac.om', 'museum.om',
+  'com.sa', 'gov.sa',
   'co.ae', 'gov.ae', 'ac.ae', 'net.ae', 'org.ae',
   'com.eg', 'gov.eg', 'edu.eg', 'com.kw', 'gov.kw', 'com.qa', 'gov.qa', 'com.bh', 'gov.bh', 'com.om', 'gov.om',
   'com.jo', 'gov.jo', 'com.lb', 'com.iq', 'gov.iq', 'co.ma', 'gov.ma', 'com.tn', 'com.dz',
@@ -98,15 +99,21 @@ export function detectBrandAbuse(unicodeHost, pathAndQuery = '') {
       return { kind: 'inDomain', brand: brand.name, official: brand.domains[0] };
     }
   }
-  // Brand name in a subdomain or path ("paypal.com.secure-login.xyz", "evil.site/absher/login").
+  // Brand name as a subdomain ("bankmuscat.tdgsc.shop", "paypal.com.secure-login.xyz"): the classic disguise.
   const sub = unicodeHost.slice(0, Math.max(0, unicodeHost.length - reg.length - 1)).toLowerCase();
-  const rest = (sub + ' ' + pathAndQuery).toLowerCase();
+  const subTokens = sub.split(/[.\-_]/).filter(Boolean).map(skeleton);
+  for (const brand of BRANDS) {
+    const b = skeleton(brand.name);
+    const inSub = brand.domains.some((d) => sub.includes(d)) || subTokens.includes(b) ||
+      (b.length >= 5 && subTokens.some((t) => t.includes(b) || (t.length >= 5 && levenshtein(t, b) === 1)));
+    if (inSub) return { kind: 'subdomain', brand: brand.name, official: brand.domains[0], real: reg };
+  }
+  // Brand name in the path ("evil.site/bankmuscat/login").
+  const path = pathAndQuery.toLowerCase();
   for (const brand of BRANDS) {
     if (brand.name.length < 4) continue;
     const re = new RegExp(`(^|[^a-z])${brand.name}([^a-z]|$)`);
-    if (re.test(rest) || brand.domains.some((d) => sub.includes(d))) {
-      return { kind: 'elsewhere', brand: brand.name, official: brand.domains[0] };
-    }
+    if (re.test(path)) return { kind: 'elsewhere', brand: brand.name, official: brand.domains[0] };
   }
   return null;
 }
@@ -168,7 +175,7 @@ export function analyzeUrl(input) {
 
     const brand = detectBrandAbuse(unicodeHost, u.pathname + u.search);
     if (brand) {
-      const w = { lookalike: 50, wrongTld: 40, inDomain: 45, elsewhere: 35 }[brand.kind];
+      const w = { lookalike: 50, wrongTld: 40, inDomain: 45, subdomain: 45, elsewhere: 30 }[brand.kind];
       add('brand_' + brand.kind, w, brand);
     }
   }

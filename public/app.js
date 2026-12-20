@@ -330,7 +330,8 @@ async function readWithClaude(blob) {
     const v = await sample.json(
       'This is a screenshot a user suspects may contain a malicious link. Do NOT visit anything. ' +
       'Transcribe it. Return JSON only: {"text": "<all visible text, exactly as written, any language>", ' +
-      '"urls": ["<every web address, link or bare domain exactly as shown, character for character; do not fix typos, do not add or guess anything>"]}',
+      '"urls": ["<every web address, link or bare domain exactly as shown, character for character; do not fix typos, do not add or guess anything. ' +
+      'If one link wraps onto the next line (for example https://bankmuscat then .tdgsc.shop/om), join the pieces into one link>"]}',
       { images: [blob], modelTier: 'default' });
     if (!v || typeof v !== 'object') return null;
     const text = typeof v.text === 'string' ? v.text : '';
@@ -372,7 +373,10 @@ async function scanImage(blob) {
   showPreview(blob, urls);
   // The link goes straight to the checks (and the remote sandbox): the person never copies or taps it.
   // Show the message with its links defanged (hxxps://evil[.]com) so nothing in the box can be copied and opened by mistake.
-  input.value = urls.reduce((acc, u) => acc.split(u).join(defang(u)), refang(text).replace(/\s*([./:])\s*(?=[a-z0-9])/gi, '$1')).trim();
+  input.value = refang(text)
+    .replace(/h(?:tt|xx)ps?:\/\//gi, (m) => m.replace(/^h(?:tt|xx)p/i, 'hxxp'))
+    .replace(/([a-z0-9-])\.(?=[a-z]{2,})/gi, '$1[.]')
+    .trim();
   const sandbox = server?.providers?.urlscan;
   setStatus(sandbox ? 'ocrReadSandbox' : 'ocrRead', { count: urls.length });
   await scanText(text, { urls, keepStatus: true });
@@ -381,10 +385,10 @@ async function scanImage(blob) {
 
 // ---------- examples to try ----------
 const EXAMPLES = [
-  { key: 'ex_absher', text: 'عزيزي العميل، تم إيقاف خدماتك في أبشر. حدّث بياناتك خلال 24 ساعة عبر الرابط: absher-sa-update.top/login' },
-  { key: 'ex_parcel', text: 'Aramex: شحنتك متوقفة بسبب رسوم التوصيل 12 ريال. ادفع الآن: https://bit.ly/3xYzAbc' },
+  { key: 'ex_absher', text: 'بطاقة بنك مسقط الائتمانية. لديكم 3,022 نقطة في بطاقتكم، والتي ستنتهي صلاحيتها غداً. استبدلوا نقاطكم واحصلوا على مقلاة هوائية مجانية. https://bankmuscat.tdgsc.shop/om' },
+  { key: 'ex_parcel', text: 'بريد عمان: شحنتك متوقفة بسبب رسوم التوصيل 0.300 ر.ع. ادفع الآن: https://bit.ly/3xYzAbc' },
   { key: 'ex_homoglyph', text: 'Your PayPal account is limited. Verify now: https://xn--pypal-4ve.com/signin' },
-  { key: 'ex_safe', text: 'https://www.absher.sa' },
+  { key: 'ex_safe', text: 'https://www.bankmuscat.com' },
 ];
 function renderExamples() {
   const box = $('#examples');

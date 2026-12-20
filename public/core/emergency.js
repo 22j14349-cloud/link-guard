@@ -1,5 +1,5 @@
 // "I already clicked it": a short, ordered action plan based on what the person did on the page.
-// Saudi reporting channels are verified against official sources (see README); other steps are universal.
+// Reporting channels are Omani (Royal Oman Police, Central Bank of Oman); other steps are universal.
 
 export const EXPOSURES = ['nothing', 'password', 'card', 'otp', 'idNumber', 'download'];
 
@@ -17,9 +17,9 @@ export function emergencyPlan(done) {
   if (d.has('otp')) steps.push('em_otpService');
   if (d.has('idNumber')) steps.push('em_idWatch');
   if (d.has('nothing') && d.size === 1) steps.push('em_nothingOk');
-  steps.push('em_reportSms', 'em_reportLink');
+  steps.push('em_reportLink');
   if (money || d.has('idNumber') || d.has('download')) steps.push('em_reportPolice');
-  if (money) steps.push('em_samaEscalate');
+  if (money) steps.push('em_cboEscalate');
   steps.push('em_neverShare');
   return steps;
 }

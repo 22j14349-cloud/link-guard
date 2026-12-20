@@ -9,7 +9,7 @@ export function refang(text) {
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ''); // zero-width and bidi control chars used to hide or flip links
 }
 
-// Domains without a scheme, e.g. "absher-sa.com/login" in an SMS.
+// Domains without a scheme, e.g. "bankmuscat-om.com/login" in an SMS.
 const BARE_DOMAIN = /(?:^|[\s"'<>(\[،,])((?:[a-z0-9\u00a1-\uffff](?:[a-z0-9\u00a1-\uffff-]{0,61}[a-z0-9\u00a1-\uffff])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})(?::\d{2,5})?(?:[/?#][^\s"'<>،]*)?)/gi;
 const WITH_SCHEME = /\b(?:https?|ftp):\/\/[^\s"'<>،]+/gi;
 const OTHER_SCHEMES = /\b(?:javascript|data|vbscript):[^\s"'<>]+/gi;
@@ -69,16 +69,23 @@ export function defang(url) {
 
 /** Pull URLs out of OCR text, repairing the usual OCR damage (spaces around dots/slashes, odd quote marks). */
 export function urlsFromOcr(raw) {
-  const cleaned = String(raw)
+  const cleaned = refang(raw)
     .replace(/[\u2018\u2019\u201C\u201D«»]/g, ' ')
-    .replace(/\s*([./?=&_])\s*/g, '$1')
-    .replace(/(https?)\s*:\s*\/\s*\/\s*/gi, '$1://');
+    .replace(/[ \t]+(?=\r?\n)/g, '')
+    // Links wrapped across lines in a chat bubble: "https://bankmuscat" + newline + ".tdgsc.shop/om".
+    .replace(/([a-z0-9/.-])[ \t]*\r?\n[ \t]*(?=[./][a-z0-9])/gi, '$1')
+    .replace(/([./-])[ \t]*\r?\n[ \t]*(?=[a-z0-9-]*[./?=][a-z0-9])/gi, '$1')
+    // A scheme with a dot-less host is unfinished: glue the next line's domain-looking start to it.
+    .replace(/(https?:\/\/[a-z0-9-]+)[ \t]*\r?\n[ \t]*(?=[a-z0-9-]+\.[a-z])/gi, '$1.')
+    .replace(/[ \t]*([./?=&_])[ \t]*/g, '$1')
+    .replace(/(https?)\s*:\s*\/\s*\/\s*/gi, '$1://')
+    .replace(/([^\s/:])(https?:\/\/)/gi, '$1 $2'); // keep "word. https://…" apart after the join above
   // Joining across spaces can glue sentences together ("hold. Pay" -> "hold.Pay"): a bare domain with
   // capital letters in its host is almost always such an artefact, so drop it.
   return extractUrls(cleaned).filter((u) => {
     if (/^(javascript|data):/i.test(u)) return true;
-    if (/^[a-z]+:\/\//i.test(u)) return true;
-    const host = u.split(/[/?#:]/)[0];
-    return /\.[a-z]{2,}$/.test(host) && host === host.toLowerCase();
+    const scheme = /^[a-z]+:\/\//i.test(u);
+    const host = u.replace(/^[a-z]+:\/\//i, '').split(/[/?#:]/)[0];
+    return /\.[a-z]{2,}$/i.test(host) && (scheme || host === host.toLowerCase());
   });
 }

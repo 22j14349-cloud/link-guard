@@ -5,7 +5,7 @@ const FIELD_PATTERNS = {
   password: [/type\s*=\s*["']?password/i, /autocomplete\s*=\s*["']?(current|new)-password/i],
   card: [/cc-(number|csc|exp)/i, /\b(card[\s_-]?(number|no|num)|cardnumber|cvv|cvc|cvv2|expiry|exp[\s_-]?date)\b/i, /رقم\s*البطاقة|تاريخ\s*الانتهاء|رمز\s*الأمان/],
   otp: [/one-time-code/i, /\b(otp|verification[\s_-]?code|sms[\s_-]?code|pin)\b/i, /رمز\s*(التحقق|التفعيل)|الرمز\s*المرسل|كود\s*التفعيل/],
-  idNumber: [/\b(national[\s_-]?id|iqama|id[\s_-]?number|ssn)\b/i, /رقم\s*(الهوية|الإقامة|السجل\s*المدني)|الهوية\s*الوطنية/],
+  idNumber: [/\b(national[\s_-]?id|civil[\s_-]?id|resident[\s_-]?card|id[\s_-]?number|ssn)\b/i, /رقم\s*(الهوية|البطاقة\s*المدنية|الرقم\s*المدني|المدني)|البطاقة\s*المدنية|الرقم\s*المدني|الهوية\s*الوطنية/],
 };
 
 /** Collect the attributes of every <input>/<select>/<textarea> plus nearby label text, then look for sensitive fields. */

@@ -20,8 +20,8 @@ test('punycode decodes IDN labels', () => {
 });
 
 test('extracts links from Arabic SMS text, defanged text and bare domains', () => {
-  const sms = 'عزيزي العميل تم إيقاف حسابك، حدّث بياناتك عبر absher-sa.com/login خلال 24 ساعة.';
-  assert.deepEqual(extractUrls(sms), ['absher-sa.com/login']);
+  const sms = 'عزيزي العميل تم إيقاف حسابك، حدّث بياناتك عبر bankmuscat-om.com/login خلال 24 ساعة.';
+  assert.deepEqual(extractUrls(sms), ['bankmuscat-om.com/login']);
   assert.deepEqual(extractUrls('see hxxps://evil[.]com/x and https://bit.ly/abc).'), ['https://evil.com/x', 'https://bit.ly/abc']);
   assert.deepEqual(extractUrls('mail me at a@b.com'), []);
   assert.deepEqual(extractUrls('no links here'), []);
@@ -35,7 +35,9 @@ test('normalizes and defangs', () => {
 });
 
 test('registrable domain handles two-level suffixes', () => {
-  assert.equal(registrableDomain('www.alrajhibank.com.sa'), 'alrajhibank.com.sa');
+  assert.equal(registrableDomain('www.omantel.om'), 'omantel.om');
+  assert.equal(registrableDomain('ebank.nbo.co.om'), 'nbo.co.om');
+  assert.equal(registrableDomain('www.rop.gov.om'), 'rop.gov.om');
   assert.equal(registrableDomain('a.b.example.co.uk'), 'example.co.uk');
   assert.equal(registrableDomain('login.paypal.com'), 'paypal.com');
   assert.equal(registrableDomain('evil.github.io'), 'evil.github.io');
@@ -49,7 +51,7 @@ test('skeleton collapses homoglyphs', () => {
 });
 
 test('official domains are safe', () => {
-  for (const u of ['https://www.absher.sa/portal', 'https://alrajhibank.com.sa', 'https://www.google.com/search?q=x', 'https://accounts.google.com/signin', 'https://github.com']) {
+  for (const u of ['https://www.bankmuscat.com/ar', 'https://www.omantel.om', 'https://www.rop.gov.om/', 'https://www.google.com/search?q=x', 'https://accounts.google.com/signin', 'https://github.com']) {
     assert.equal(verdict(u), 'safe', u);
   }
 });
@@ -57,11 +59,14 @@ test('official domains are safe', () => {
 test('brand impersonation is caught', () => {
   assert.ok(keys(analyzeUrl('http://paypa1.com/signin')).includes('brand_lookalike'));
   assert.ok(keys(analyzeUrl('https://xn--pypal-4ve.com')).includes('mixedScripts'));
-  assert.ok(keys(analyzeUrl('absher-sa.com/login')).includes('brand_inDomain'));
-  assert.ok(keys(analyzeUrl('https://paypal.com.secure-login.xyz/verify')).includes('brand_elsewhere'));
+  assert.ok(keys(analyzeUrl('bankmuscat-om.com/login')).includes('brand_inDomain'));
+  assert.ok(keys(analyzeUrl('https://bankmuscat.tdgsc.shop/om')).includes('brand_subdomain'));
+  assert.ok(keys(analyzeUrl('https://bank-muscat.com/login')).includes('brand_lookalike'));
+  assert.ok(keys(analyzeUrl('https://paypal.com.secure-login.xyz/verify')).includes('brand_subdomain'));
+  assert.ok(keys(analyzeUrl('https://evil.example/bankmuscat/login')).includes('brand_elsewhere'));
   assert.ok(keys(analyzeUrl('https://netflix.co/account')).includes('brand_wrongTld'));
   assert.equal(detectBrandAbuse('www.paypal.com'), null);
-  for (const u of ['http://paypa1.com/signin', 'https://xn--pypal-4ve.com', 'https://paypal.com.secure-login.xyz/verify', 'https://stc-pay.top/gift']) {
+  for (const u of ['http://paypa1.com/signin', 'https://xn--pypal-4ve.com', 'https://paypal.com.secure-login.xyz/verify', 'https://omantel-pay.top/gift', 'https://bankmuscat.tdgsc.shop/om']) {
     assert.equal(verdict(u), 'dangerous', u);
   }
 });
@@ -84,8 +89,8 @@ test('message context raises an already-suspicious link but not a clean one', ()
   const msg = analyzeMessage(sms);
   assert.ok(msg.score > 0);
   assert.ok(msg.findings.some((f) => f.key === 'msg_parcelFee'));
-  assert.equal(combine(analyzeUrl('https://www.aramex.com/track'), { message: msg }).verdict, 'safe');
-  const base = analyzeUrl('https://aramex-delivery.top/pay');
+  assert.equal(combine(analyzeUrl('https://www.omanpost.om/track'), { message: msg }).verdict, 'safe');
+  const base = analyzeUrl('https://omanpost-delivery.top/pay');
   assert.ok(combine(base, { message: msg }).score > base.score);
   assert.ok(analyzeMessage('Your package is held, pay the customs fee within 12 hours').findings.length >= 2);
 });
@@ -103,14 +108,14 @@ test('reputation and redirects override heuristics upward', () => {
 });
 
 test('every finding key has Arabic and English text', () => {
-  const samples = ['http://paypa1.com/signin', 'https://xn--pypal-4ve.com', 'absher-sa.com/login', 'https://paypal.com.secure-login.xyz/verify',
+  const samples = ['http://paypa1.com/signin', 'https://xn--pypal-4ve.com', 'bankmuscat-om.com/login', 'https://bankmuscat.tdgsc.shop/om', 'https://e.example/bankmuscat/x', 'https://paypal.com.secure-login.xyz/verify',
     'https://netflix.co/a', 'http://192.168.1.10/x', 'https://apple.com@evil.com/', 'https://bit.ly/a', 'https://a.b.c.d.example.com',
     'https://x.com/a.apk', 'https://x.com/a.zip', 'https://x.example.com:8443/', 'https://s.example/r?url=https%3A%2F%2Fe.com',
-    'https://a.netlify.app', 'javascript:1', 'ftp://x.com', 'https://www.absher.sa', 'nope ::'];
+    'https://a.netlify.app', 'javascript:1', 'ftp://x.com', 'https://www.bankmuscat.com', 'nope ::'];
   const all = new Set(['shortenerUnresolved', 'newDomain', 'youngDomain', 'oldDomain', 'ev_download', 'ev_card', 'ev_password', 'ev_otp', 'ev_id', 'ev_brand', 'ev_newCert',
     ...EXPOSURES.map((e) => 'exposure_' + e), ...emergencyPlan(EXPOSURES), 'redirectRisk', 'repDangerous', 'repSuspicious', 'noFindings']);
   for (const u of samples) for (const k of keys(analyzeUrl(u))) all.add(k);
-  for (const k of keys(analyzeMessage('عاجل مبروك شحنتك رسوم التوصيل سداد مخالفة رمز التحقق إيقاف حسابك أبشر'))) all.add(k);
+  for (const k of keys(analyzeMessage('عاجل مبروك شحنتك رسوم التوصيل سداد مخالفة رمز التحقق إيقاف حسابك بنك مسقط نقاط'))) all.add(k);
   for (const k of all) {
     assert.ok(STRINGS.ar[k], `missing ar: ${k}`);
     assert.ok(STRINGS.en[k], `missing en: ${k}`);
@@ -125,15 +130,15 @@ test('sandbox evidence and domain age drive the verdict', () => {
   assert.equal(combine(analyzeUrl('https://fresh-shop.example/'), { domainAge: 4 }).verdict, 'suspicious');
   assert.ok(combine(analyzeUrl('https://github.com/'), { domainAge: 6000 }).score === 0);
   // An official bank page legitimately asks for a password: no penalty.
-  assert.deepEqual(evidenceFindings({ asks: { password: true }, downloads: [], brands: ['Al Rajhi'] }, { official: true }), []);
+  assert.deepEqual(evidenceFindings({ asks: { password: true }, downloads: [], brands: ['Bank Muscat'] }, { official: true }), []);
   assert.equal(combine(analyzeUrl('https://x.example/'), { expanded: true, evidence: { asks: {}, downloads: [{ filename: 'a.apk' }], brands: [] } }).verdict, 'suspicious');
 });
 
 test('emergency plan adapts to what the person did', () => {
   const card = emergencyPlan(['card']);
   assert.equal(card[0], 'em_close');
-  assert.ok(card.indexOf('em_bankCall') < card.indexOf('em_reportSms'), 'bank call comes before reporting');
-  assert.ok(card.includes('em_samaEscalate') && card.includes('em_reportPolice'));
+  assert.ok(card.indexOf('em_bankCall') < card.indexOf('em_reportPolice'), 'bank call comes before reporting');
+  assert.ok(card.includes('em_cboEscalate') && card.includes('em_reportPolice'));
   const nothing = emergencyPlan(['nothing']);
   assert.ok(nothing.includes('em_nothingOk'));
   assert.ok(!nothing.includes('em_bankCall') && !nothing.includes('em_reportPolice'));
@@ -150,7 +155,24 @@ test('Gulf dialect scam cues', () => {
 
 test('OCR text repair finds links broken by spaces', () => {
   assert.deepEqual(urlsFromOcr('Your parcel is on hold. Pay here:\nhttps : // paypa1-secure . top / login'), ['https://paypa1-secure.top/login']);
-  assert.deepEqual(urlsFromOcr('عزيزي العميل حدّث بياناتك عبر absher-sa . com/login خلال 24 ساعة'), ['absher-sa.com/login']);
+  assert.deepEqual(urlsFromOcr('عزيزي العميل حدّث بياناتك عبر bankmuscat-om . com/login خلال 24 ساعة'), ['bankmuscat-om.com/login']);
   assert.deepEqual(urlsFromOcr('شكرا لك. مع السلامة'), []);
-  assert.deepEqual(urlsFromOcr('عبر الرابط: https://absher-sa-update.top/login\u200f'), ['https://absher-sa-update.top/login']);
+  assert.deepEqual(urlsFromOcr('عبر الرابط: https://omantel-update.top/login\u200f'), ['https://omantel-update.top/login']);
+});
+
+test('the Bank Muscat points SMS from a real screenshot is dangerous', () => {
+  const ocr = 'بطاقة بنك مسقط الائتمانية. لديكم\n3,022 نقطة في بطاقتكم، والتي\nستنتهي صلاحيتها غدًا. استبدلوا\nنقاطكم واحصلوا على مقلاة هوائية\nمجانية. https://bankmuscat\n.tdgsc.shop/om\n\nشكرًا لاستخدامكم.\nبنك مسقط';
+  const urls = urlsFromOcr(ocr);
+  assert.deepEqual(urls, ['https://bankmuscat.tdgsc.shop/om']);
+  const msg = analyzeMessage(ocr);
+  assert.ok(msg.findings.some((f) => f.key === 'msg_points'));
+  const v = combine(analyzeUrl(urls[0]), { message: msg });
+  assert.equal(v.verdict, 'dangerous');
+  assert.equal(v.findings[0].key, 'brand_subdomain');
+});
+
+test('no Saudi-specific content remains', async () => {
+  const { STRINGS } = await import('../public/core/i18n.js');
+  const all = JSON.stringify(STRINGS);
+  for (const w of ['أبشر', 'Absher', '330330', 'كلنا أمن', 'SAMA', 'gov.sa', 'iqama']) assert.ok(!all.includes(w), w);
 });
