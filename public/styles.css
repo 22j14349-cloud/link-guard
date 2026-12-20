@@ -80,3 +80,6 @@ li.off { color: var(--off); }
 
 .examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; color: var(--muted); }
 .chip { padding: 6px 12px; font-size: .85rem; border-radius: 999px; }
+
+.sandbox.demo .sandbox-status { background: color-mix(in srgb, var(--sus) 14%, transparent); border-radius: 8px; padding: 8px 10px; font-size: .9rem; }
+.sandbox.demo img { outline: 3px dashed var(--sus); outline-offset: -3px; }

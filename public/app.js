@@ -1,7 +1,7 @@
 import { extractUrls, defang, refang, urlsFromOcr } from './core/extract.js';
 import { analyzeUrl } from './core/heuristics.js';
 import { analyzeMessage } from './core/message.js';
-import { combine } from './core/verdict.js';
+import { combine, evidenceFindings } from './core/verdict.js';
 import { t, STRINGS } from './core/i18n.js';
 import { emergencyPlan, EXPOSURES } from './core/emergency.js';
 
@@ -70,6 +70,15 @@ async function scanText(text, { urls: given, keepStatus = false } = {}) {
       } catch { /* stay with offline verdict */ }
     }));
   }
+  // Test page only (<meta name="lg-demo" content="./demo.js">): with no scan server, show what the sandbox view looks like.
+  if (!server && DEMO) {
+    const demo = await import(DEMO).catch(() => null);
+    for (const item of items) {
+      const d = demo?.match(item.heur.url || '');
+      item.sandbox = d ? { status: 'done', demo: true, ...d } : { status: 'unavailable' };
+    }
+    render(items);
+  }
   if (!keepStatus) setStatus('');
 }
 
@@ -94,12 +103,12 @@ async function pollSandbox(item, items) {
 function evaluate(item) {
   const redirects = (item.remote?.expanded?.chain || []).slice(1).map((h) => analyzeUrl(h.url));
   const reputation = [...(item.remote?.reputation || [])];
-  if (item.sandbox?.status === 'done') reputation.push({ provider: 'urlscan.io', verdict: item.sandbox.verdict, detail: item.sandbox.detail });
+  if (item.sandbox?.status === 'done' && !item.sandbox.demo) reputation.push({ provider: 'urlscan.io', verdict: item.sandbox.verdict, detail: item.sandbox.detail });
   const exp = item.remote?.expanded;
   const expanded = Boolean(exp && !exp.error && exp.chain.length);
   return combine(item.heur, {
     message: item.message, reputation, redirects, expanded,
-    evidence: item.sandbox?.status === 'done' ? item.sandbox.evidence : null,
+    evidence: item.sandbox?.status === 'done' && !item.sandbox.demo ? item.sandbox.evidence : null,
     domainAge: item.remote?.domain?.ageDays ?? null,
   });
 }
@@ -168,22 +177,24 @@ function render(items) {
       box.querySelector('h3').textContent = t(lang, 'watchTitle');
       const watch = box.querySelector('.watch');
       if (item.sandbox.status === 'done') {
-        box.querySelector('.sandbox-status').textContent = t(lang, 'watchIntro');
+        box.querySelector('.sandbox-status').textContent = t(lang, item.sandbox.demo ? 'demoShot' : 'watchIntro');
+        box.classList.toggle('demo', Boolean(item.sandbox.demo));
         const img = box.querySelector('img');
         img.src = item.sandbox.screenshot;
         img.alt = t(lang, 'finalPage');
         const ev = item.sandbox.evidence || {};
         const fin = ev.finalUrl ? defang(ev.finalUrl) : '';
         box.querySelector('.final-page').textContent = [ev.title, fin].filter(Boolean).join('  ·  ');
-        const evKeys = v.findings.filter((f) => f.key.startsWith('ev_'));
+        const official = item.heur.findings.some((f) => f.key === 'officialDomain');
+        const evKeys = evidenceFindings(ev, { official });
         box.querySelector('.evidence').replaceChildren(...evKeys.map((f) => {
           const el = document.createElement('li'); el.className = f.severity; el.textContent = t(lang, f.key, f.params); return el;
         }));
         const a = box.querySelector('a');
-        a.href = item.sandbox.report;
-        a.textContent = t(lang, 'sandboxReport');
+        if (item.sandbox.report) { a.href = item.sandbox.report; a.textContent = t(lang, 'sandboxReport'); } else a.remove();
       } else {
-        box.querySelector('.sandbox-status').textContent = t(lang, item.sandbox.status === 'timeout' ? 'advice_unknown' : 'sandboxPending');
+        const key = { timeout: 'advice_unknown', unavailable: 'sandboxNeedsServer' }[item.sandbox.status] || 'sandboxPending';
+        box.querySelector('.sandbox-status').textContent = t(lang, key);
         watch.remove();
       }
     }
@@ -268,6 +279,7 @@ async function decodeQr(blob) {
 // Self-hosted copies (see README, "Self-hosting the OCR files") are used when the page has <meta name="lg-vendor" content="vendor/">,
 // so the app also works where only its own files can be fetched. Otherwise the libraries come from jsDelivr.
 const VENDOR = document.querySelector('meta[name="lg-vendor"]')?.content || '';
+const DEMO = document.querySelector('meta[name="lg-demo"]')?.content || '';
 const vendorUrl = (p) => new URL(VENDOR + p, location.href).href;
 
 let tesseractPromise;
