@@ -1,0 +1,13 @@
+{
+  "name": "link-guard",
+  "version": "0.1.0",
+  "description": "Check suspicious links (pasted, shared or from a screenshot) without ever opening them on your device. Arabic + English PWA.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

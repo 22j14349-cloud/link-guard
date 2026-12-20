@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="referrer" content="no-referrer">
+  <title>حارس الروابط · Link Guard</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="36" height="36">
+      <h1 data-i18n="appName">حارس الروابط</h1>
+    </div>
+    <button id="lang" class="ghost" type="button">English</button>
+  </header>
+
+  <main>
+    <p class="tagline" data-i18n="tagline"></p>
+
+    <section class="card input-card" id="drop">
+      <label for="input" data-i18n="inputLabel"></label>
+      <textarea id="input" rows="4" dir="auto" autocomplete="off" spellcheck="false"></textarea>
+      <div class="actions">
+        <button id="scan" class="primary" type="button" data-i18n="scan"></button>
+        <button id="paste" class="ghost" type="button" data-i18n="pasteClipboard"></button>
+        <label class="ghost file-btn">
+          <span data-i18n="screenshot"></span>
+          <input id="file" type="file" accept="image/*" hidden>
+        </label>
+      </div>
+      <p class="hint" data-i18n="dropHint"></p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <p class="mode" id="mode"></p>
+    <section id="results" aria-live="polite"></section>
+
+    <p class="privacy" data-i18n="privacy"></p>
+  </main>
+
+  <template id="result-tpl">
+    <article class="card result">
+      <div class="verdict-row">
+        <span class="badge"></span>
+        <div class="meter" aria-hidden="true"><span></span></div>
+        <span class="score"></span>
+      </div>
+      <code class="defanged" dir="ltr"></code>
+      <p class="real-host" dir="ltr"></p>
+      <p class="advice"></p>
+      <h3 class="reasons-title"></h3>
+      <ul class="reasons"></ul>
+      <div class="chain" hidden><h3></h3><ol dir="ltr"></ol></div>
+      <div class="rep" hidden><h3></h3><ul></ul></div>
+      <div class="sandbox" hidden><h3></h3><p class="sandbox-status"></p><img alt="" loading="lazy"><a class="report" target="_blank" rel="noopener noreferrer"></a></div>
+      <button class="ghost copy" type="button"></button>
+    </article>
+  </template>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
